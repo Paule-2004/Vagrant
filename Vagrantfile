@@ -12,8 +12,8 @@ Vagrant.configure(2) do |config|
   config.vm.box = "ubuntu/jammy64" 
 
   config.vm.provider "virtualbox" do |vb|
-    vb.memory = 512
-    vb.cpus = 1
+    vb.memory = 1024
+    vb.cpus = 2
     vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
     vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
   end
@@ -25,10 +25,11 @@ Vagrant.configure(2) do |config|
     server.vm.network "private_network", ip: "192.168.56.110"
 
   server.vm.provision "shell", inline: <<-SHELL
-      echo "=== Installation de apache2 ==="
-      sudo apt-get update -y
-      sudo apt-get install -y apache2
-      #curl -sfL https://get.k3s.io | sh -
+      echo "=== Installation K3s en mode controller sur le server (maitre) ==="
+      #sudo apt-get update -y
+      #sudo apt-get install -y curl
+      curl -sfL https://get.k3s.io | sh -
+      sudo cat /var/lib/rancher/k3s/server/node-token > /vagrant/node-token
     SHELL
   end
 
@@ -38,10 +39,14 @@ Vagrant.configure(2) do |config|
     serverworker.vm.network "private_network", ip: "192.168.56.111"
 
   serverworker.vm.provision "shell", inline: <<-SHELL
-      echo "=== Installation de apache2 ==="
-      sudo apt-get update -y
-      sudo apt-get install -y apache2
-      #curl -sfL https://get.k3s.io | sh -
+      echo "=== Installation K3s en mode agent sur le serverworker (client) ==="
+      #sudo apt-get update -y
+      #sudo apt-get install -y curl
+      SERVER_IP="192.168.56.110"
+      TOKEN=$(cat /vagrant/node-token)
+      curl -sfL https://get.k3s.io | K3S_URL="https://${SERVER_IP}:6443" K3S_TOKEN="${TOKEN}" sh -
+      #curl -sfL https://get.k3s.io | K3S_URL=https://192.168.56.110:6443 K3S_TOKEN=$(ssh pauleS@192.168.56.110 "sudo cat /var/lib/rancher/k3s/server/node-token") sh -
+    
     SHELL
   end
 
