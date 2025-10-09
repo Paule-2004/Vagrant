@@ -1,0 +1,205 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure(2) do |config|
+  # The most common configuration options are documented and commented below.
+  # For a complete reference, please see the online documentation at
+  # https://docs.vagrantup.com.
+
+  # Every Vagrant development environment requires a box. You can search for
+  # boxes at https://atlas.hashicorp.com/search.
+  # an alternative to this Ubuntu 14.04 box is the "v0rtex/xenial64" with the 16.04 LTS
+  config.vm.box = "centos/7" 
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.memory = 512
+    vb.cpus = 1
+    vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
+    vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
+  end
+
+ config.hostmanager.enabled = true
+ config.hostmanager.manage_host = true
+ config.hostmanager.ignore_private_ip = false
+ config.hostmanager.include_offline = true
+
+  # access a port on your host machine (via localhost) and have all data forwarded to a port on the guest machine.
+
+  config.vm.define "paulalS" do |server|
+    server.vm.hostname = "paulalS"
+    server.vm.network "private_network", ip: "192.168.56.110"
+    server.hostmanager.aliases = ["app1.com", "app2.com", "app3.com"]
+
+  server.vm.provision "shell", inline: <<-SHELL
+      echo "=== Installation K3s en mode controller sur le server (maitre) ==="
+      #sudo apt-get update -y
+      sudo apt-get install -y curl
+      curl -sfL https://get.k3s.io | sh -
+      #sudo cat /var/lib/rancher/k3s/server/node-token > /vagrant/node-token
+      sleep 5  # attendre que K3s démarre
+    SHELL
+  end
+
+  
+      cat <<EOF > /tmp/app1.yaml
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app1
+  template:
+    metadata:
+      labels:
+        app: app1
+    spec:
+      containers:
+      - name: app1
+        image: paulbower/hello-kubernetes:latest
+        command: ["/bin/sh","-c"]
+        args: ["echo '<h1>app1</h1>' > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"]
+        ports: 
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app1-service
+spec:
+  selector:
+    app: app1
+  ports:
+  - port: 80
+    targetPort: 80
+
+EOF
+ 
+      cat <<EOF > /tmp/app2.yaml
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app2
+  template:
+    metadata:
+      labels:
+        app: app2
+    spec:
+      containers:
+      - name: app2
+        image: paulbower/hello-kubernetes:latest
+        command: ["/bin/sh","-c"]
+        args: ["echo '<h1>app2</h1>' > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"]
+        ports: 
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app2-service
+spec:
+  selector:
+    app: app2
+  ports:
+  - port: 80
+    targetPort: 80
+
+EOF
+ 
+      cat <<EOF > /tmp/app3.yaml
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app3
+  template:
+    metadata:
+      labels:
+        app: app3
+    spec:
+      containers:
+      - name: app3
+        image: paulbower/hello-kubernetes:latest
+        command: ["/bin/sh","-c"]
+        args: ["echo '<h1>app3</h1>' > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"]
+        ports:
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app3-service
+spec:
+  selector:
+    app: app3
+  ports:
+  - port: 80
+    targetPort: 80
+
+EOF
+
+      cat <<EOF > /tmp/ingress.yaml
+      
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-ingress
+spec:
+  rules:
+  - host: app1.com
+    http:
+      paths:
+      - path: 
+        pathType: Prefix
+        backend:
+          service:
+            name: app1-service
+            port:
+              number: 80 
+  - host: app2.com
+    http:
+      paths:
+      - path: 
+        pathType: Prefix
+        backend:
+          service:
+            name: app2-service
+            port:
+              number: 80
+  - host: app3.com
+    http:
+      paths:
+      - path: 
+        pathType: Prefix
+        backend:
+          service:
+            name: app3-service
+            port:
+              number: 80
+
+EOF
+
+      # Appliquer tous les manifests
+      sudo k3s kubectl apply -f /tmp/app1.yaml
+      sudo k3s kubectl apply -f /tmp/app2.yaml
+      sudo k3s kubectl apply -f /tmp/app3.yaml
+      sudo k3s kubectl apply -f /tmp/ingress.yaml
+
+    SHELL
+  end
+
+end
