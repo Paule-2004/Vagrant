@@ -1,0 +1,189 @@
+---
+- name: Configuration du serveur K3s
+  hosts: all
+  become: true
+
+  tasks:
+
+    - name: Installer K3s serveur
+      ansible.builtin.shell: curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --node-name lpS" sh -
+      args:
+        creates: /usr/local/bin/k3s
+        executable: /bin/bash 
+
+    - name: Attendre que l'API Kubernetes soit prête
+      ansible.builtin.shell: "k3s kubectl get --raw='/readyz?verbose' >/dev/null 2>&1"
+      register: api_ready
+      retries: 30
+      delay: 5
+      until: api_ready.rc == 0
+      changed_when: false
+
+    - name: Vérifier que le nœud K3s est visible
+      ansible.builtin.shell: "sudo kubectl get nodes"
+      register: k3s_check
+      retries: 10
+      delay: 5
+      until: k3s_check.rc == 0
+      changed_when: false
+
+    - name: Créer le manifeste Kubernetes des applications
+      ansible.builtin.copy:
+        dest: /home/vagrant/apps.yaml
+        owner: vagrant
+        group: vagrant
+        mode: '0644'
+        content: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: app1
+            namespace: default
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app: app1
+            template:
+              metadata:
+                labels:
+                  app: app1
+              spec:
+                containers:
+                  - name: hello
+                    image: paulbouwer/hello-kubernetes:1.10.1
+                    env:
+                      - name: MESSAGE
+                        value: "Bonjour APP1"
+                    ports:
+                      - containerPort: 8080
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: app1
+            namespace: default
+          spec:
+            selector:
+              app: app1
+            ports:
+              - port: 80
+                targetPort: 8080
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: app2
+            namespace: default
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app: app2
+            template:
+              metadata:
+                labels:
+                  app: app2
+              spec:
+                containers:
+                  - name: hello
+                    image: paulbouwer/hello-kubernetes:1.10.1
+                    env:
+                      - name: MESSAGE
+                        value: "Bonjour APP2"
+                    ports:
+                      - containerPort: 8080
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: app2
+            namespace: default
+          spec:
+            selector:
+              app: app2
+            ports:
+              - port: 80
+                targetPort: 8080
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: app3
+            namespace: default
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app: app3
+            template:
+              metadata:
+                labels:
+                  app: app3
+              spec:
+                containers:
+                  - name: hello
+                    image: paulbouwer/hello-kubernetes:1.10.1
+                    env:
+                      - name: MESSAGE
+                        value: "Bonjour APP3"
+                    ports:
+                      - containerPort: 8080
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: app3
+            namespace: default
+          spec:
+            selector:
+              app: app3
+            ports:
+              - port: 80
+                targetPort: 8080
+          ---
+          apiVersion: networking.k8s.io/v1
+          kind: Ingress
+          metadata:
+            name: apps-ingress
+            namespace: default
+            annotations:
+              nginx.ingress.kubernetes.io/rewrite-target: /
+          spec:
+            ingressClassName: traefik
+            rules:
+              - host: app1.lps.local
+                http:
+                  paths:
+                    - path: /
+                      pathType: Prefix
+                      backend:
+                        service:
+                          name: app1
+                          port:
+                            number: 80
+              - host: app2.lps.local
+                http:
+                  paths:
+                    - path: /
+                      pathType: Prefix
+                      backend:
+                        service:
+                          name: app2
+                          port:
+                            number: 80
+              - host: app3.lps.local
+                http:
+                  paths:
+                    - path: /
+                      pathType: Prefix
+                      backend:
+                        service:
+                          name: app3
+                          port:
+                            number: 80
+
+    - name: Appliquer le manifeste dans Kubernetes
+      ansible.builtin.shell: sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl apply -f /home/vagrant/apps.yaml
+      args:
+        executable: /bin/bash
