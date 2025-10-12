@@ -1,0 +1,6 @@
+[servers]
+
+#lpS ansible_host=192.168.56.113 http_port=80
+#lpSW ansible_host=192.168.56.114 http_port=80
+
+localhost ansible_connection=local ansible_python_interpreter=/usr/bin/python3
